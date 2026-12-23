@@ -1,0 +1,26 @@
+# Stillat Universal Controller PCB v1 Specification
+
+- **Target Board Size:** 68 × 48 mm, 2-layer FR-4, 1.6 mm, 1 oz copper, lead-free HASL / ENIG.
+- **MCU:** `ESP32-C6-MINI-1-N4` (Wi-Fi 6 only; BLE disabled in firmware). Maintain Espressif antenna keep-out zone on top edge.
+- **Power Input:** 12V DC nominal (9–24V tolerant) via 2-pin 5.08 mm screw terminal (`J1`).
+  - Reverse-polarity protection: `SS34` Schottky diode (`D1`).
+  - Overcurrent protection: 2.0 A resettable PTC fuse (`F1`).
+  - Surge/ESD protection: `SMBJ18A` TVS diode (`D2`).
+  - 12V → 5V rail (`TPS560430YFDBVR` buck, `U2`, 600 mA) for pressure transducer & ultrasonic module.
+  - 5V → 3.3V rail (`AMS1117-3.3` or `ME6211C33M5G`, `U3`) for ESP32-C6 logic.
+- **Motorized Ball Valve Driver (`U4` — `DRV8871DDAR`):**
+  - Connected directly to protected 12V rail (`+12V_PROT`) with 220 µF / 25V bulk electrolytic capacitor.
+  - `R_ILIM = 33 kΩ` → ~1.9 A current limit (safe for standard 12V CR05 ball valves, prevents burnout if seized).
+  - Controlled by `GPIO_VALVE_IN1` and `GPIO_VALVE_IN2` (both pulled low with 10 kΩ so valve stays idle at boot).
+- **Valve Limit Switch Inputs (`J3` — 3-pin JST-XH):**
+  - `OPEN_LS` and `CLOSED_LS` active-low to GND, each with 10 kΩ pull-up to 3.3V, 1 kΩ series resistor, 100 nF debounce cap, and ESD diode.
+- **Ultrasonic Flow Module Interface (`J4` — 4-pin JST-XH):**
+  - `5V`, `GND`, `TX`, `RX` with `BSS138` bidirectional level shifting (supports both 3.3V and 5V OEM ultrasonic UART modules).
+- **Pressure Transducer Analog Front-End (`J5` — 3-pin JST-XH):**
+  - `5V`, `GND`, `SIG` (0.5–4.5 V) → 10 kΩ / 15 kΩ 0.1% divider + 100 nF RC low-pass filter → `GPIO2` (ADC1_CH2) + 3.3V Schottky clamp.
+- **Floor Leak Probe (`J6` — 2-pin screw terminal):**
+  - 100 kΩ pull-up to 3.3V + 10 kΩ series protection + 100 nF filter → `GPIO3` (ADC1_CH3, detects wet resistance < ~50 kΩ).
+- **User Interface:**
+  - `SW1`: Front-panel tactile button (short press = toggle valve / clear alert; 5 s hold = Wi-Fi provisioning AP).
+  - `LED1`: WS2812B / SK6812 status RGB LED (Green = OK/Open, Blue = Closed, Amber = Micro-leak test running, Red flashing = Leak alert / Valve fault).
+  - `J7`: USB-C (debug/flashing + `USBLC6-2SC6` ESD protection).

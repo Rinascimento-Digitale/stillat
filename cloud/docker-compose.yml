@@ -1,0 +1,11 @@
+services:
+  stillat-cloud:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      STILLAT_ADDR: ":8080"
+      STILLAT_API_TOKEN: "${STILLAT_API_TOKEN:-}"
+      STILLAT_DEVICE_TOKENS: "${STILLAT_DEVICE_TOKENS:-}"
+      STILLAT_ALLOW_INSECURE_DEV: "${STILLAT_ALLOW_INSECURE_DEV:-false}"
+    restart: unless-stopped

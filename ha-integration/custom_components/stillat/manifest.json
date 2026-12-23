@@ -1,0 +1,14 @@
+{
+  "domain": "stillat",
+  "name": "Stillat Water",
+  "version": "0.1.0",
+  "config_flow": true,
+  "documentation": "https://github.com/Rinascimento-Digitale/stillat",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "zeroconf": [
+    {
+      "type": "_stillat._tcp.local."
+    }
+  ]
+}

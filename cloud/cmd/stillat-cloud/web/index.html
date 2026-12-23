@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Stillat — Water Monitor &amp; Shutoff</title>
+  <style>
+    :root { --bg: #0c1824; --card: #132537; --accent: #38bdf8; --danger: #f87171; --ok: #4ade80; --text: #f1f5f9; --muted: #94a3b8; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 1.2rem; }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    h1 { margin: 0 0 .25rem; font-size: 1.5rem; }
+    .sub { color: var(--muted); margin: 0 0 1.2rem; font-size: .95rem; }
+    .card { background: var(--card); border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; border: 1px solid rgba(255,255,255,.07); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: .8rem 0; }
+    .metric { background: rgba(0,0,0,.22); border-radius: 10px; padding: .7rem; }
+    .metric .label { font-size: .75rem; color: var(--muted); }
+    .metric .val { font-size: 1.25rem; font-weight: 700; margin-top: .2rem; }
+    .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+    button { border: 0; border-radius: 10px; padding: .6rem .95rem; font-weight: 600; cursor: pointer; background: var(--accent); color: #062033; }
+    button.danger { background: var(--danger); color: #2b0606; }
+    button.ghost { background: rgba(255,255,255,.1); color: var(--text); }
+    .badge { font-size: .78rem; padding: .2rem .55rem; border-radius: 999px; background: rgba(74,222,128,.16); color: var(--ok); }
+    .badge.alert { background: rgba(248,113,113,.2); color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Stillat</h1>
+    <p class="sub">Ultrasonic Water Flow &amp; Smart Shutoff</p>
+    <div id="devices">Loading...</div>
+  </div>
+  <script>
+    async function sendCmd(id, body) {
+      await fetch(`/api/v1/devices/${encodeURIComponent(id)}/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      await refresh();
+    }
+    async function refresh() {
+      const res = await fetch('/api/v1/devices');
+      if (!res.ok) {
+        document.getElementById('devices').textContent = 'API auth required or server unreachable.';
+        return;
+      }
+      const list = await res.json();
+      const root = document.getElementById('devices');
+      if (!list.length) {
+        root.innerHTML = '<div class="card">No Stillat devices connected yet.</div>';
+        return;
+      }
+      root.innerHTML = list.map(d => `
+        <div class="card">
+          <div class="row" style="justify-content:space-between">
+            <strong>${d.device_id}</strong>
+            <span class="badge ${d.alert !== 'none' ? 'alert' : ''}">
+              ${d.alert !== 'none' ? 'ALERT: ' + d.alert : 'Valve: ' + d.valve_state}
+            </span>
+          </div>
+          <div class="grid">
+            <div class="metric"><div class="label">Flow</div><div class="val">${d.flow_lpm.toFixed(2)} L/m</div></div>
+            <div class="metric"><div class="label">Pressure</div><div class="val">${d.pressure_bar.toFixed(2)} bar</div></div>
+            <div class="metric"><div class="label">Total</div><div class="val">${d.total_liters.toFixed(1)} L</div></div>
+          </div>
+          <div class="row">
+            <button onclick='sendCmd(${JSON.stringify(d.device_id)}, {valve:"open"})'>Open Valve</button>
+            <button class="danger" onclick='sendCmd(${JSON.stringify(d.device_id)}, {valve:"close"})'>Shut Off</button>
+            <button class="ghost" onclick='sendCmd(${JSON.stringify(d.device_id)}, {micro_leak_test:"start"})'>Micro-Leak Test</button>
+            <button class="ghost" onclick='sendCmd(${JSON.stringify(d.device_id)}, {away_mode:${!d.away_mode}})'>Away: ${d.away_mode ? 'ON' : 'OFF'}</button>
+            ${d.alert !== 'none' ? `<button class="ghost" onclick='sendCmd(${JSON.stringify(d.device_id)}, {clear_alert:true})'>Clear Alert</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>
