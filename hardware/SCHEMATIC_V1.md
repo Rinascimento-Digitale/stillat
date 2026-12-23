@@ -14,6 +14,7 @@
 | `GPIO9` | `USER_BTN` | Input | Boot/User tactile switch (active-low, internal pull-up) |
 | `GPIO10` | `VALVE_OPEN_LS` | Input | Limit switch: LOW when valve fully OPEN |
 | `GPIO11` | `VALVE_CLOSED_LS` | Input | Limit switch: LOW when valve fully CLOSED |
+| `GPIO18` | `RS485_DE_RE` | Output | SP3485 direction control (LOW = RX, HIGH = TX; non-strapping pin) |
 | `GPIO12/13` | `USB_D- / USB_D+` | I/O | Native USB-C programming & serial console |
 
 ## DRV8871 Truth Table (Motorized Ball Valve)
@@ -30,6 +31,6 @@
 - **`J1` (Power In, 2-pin 5.08 mm):** Pin 1 `+12V_IN`, Pin 2 `GND`
 - **`J2` (Valve Motor, 2-pin 5.08 mm):** Pin 1 `MOT_A` (CR05 Red), Pin 2 `MOT_B` (CR05 Black)
 - **`J3` (Valve Limit Switches, 3-pin JST-XH):** Pin 1 `GND` (Green), Pin 2 `OPEN_LS` (Yellow), Pin 3 `CLOSED_LS` (Blue)
-- **`J4` (Ultrasonic Module, 4-pin JST-XH):** Pin 1 `+5V`, Pin 2 `GND`, Pin 3 `TX`, Pin 4 `RX`
+- **`J4` (Ultrasonic Meter RS485, 4-pin 3.5 mm):** Pin 1 `+5V/+12V` (jumper selectable), Pin 2 `GND`, Pin 3 `RS485_A`, Pin 4 `RS485_B`
 - **`J5` (Pressure Sensor, 3-pin JST-XH):** Pin 1 `+5V`, Pin 2 `GND`, Pin 3 `SIG`
 - **`J6` (Floor Leak Probe, 2-pin 3.5 mm):** Pin 1 `PROBE_SIG`, Pin 2 `GND`

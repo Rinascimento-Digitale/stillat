@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "leak_engine.h"
+#include "ultrasonic_modbus.h"
 #include "ultrasonic_uart.h"
 
 using namespace stillat;
@@ -163,9 +164,36 @@ void test_floor_sensor_and_valve_watchdog_fault() {
     TEST_ASSERT_EQUAL(LeakAlert::VALVE_FAULT, engine.alert());
 }
 
+void test_ultrasonic_modbus_rtu_poll_and_parse() {
+    UltrasonicModbusSensor modbus;
+    uint8_t req[8] = {};
+    TEST_ASSERT_EQUAL(8, modbus.buildPollRequest(req));
+    TEST_ASSERT_EQUAL_UINT8(0x01, req[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x03, req[1]);
+    TEST_ASSERT_EQUAL_UINT16(UltrasonicModbusSensor::crc16(req, 6),
+                             static_cast<uint16_t>(req[6] | (req[7] << 8)));
+
+    // 180.0 L/h (= 3.0 L/min), 1.250 m3 (= 1250.0 L), 19.20 C, status OK
+    uint8_t resp[20] = {};
+    size_t n = UltrasonicModbusSensor::encodeMockResponse(1, 180.0f, 1.250f, 1920, 0x0000, resp, sizeof(resp));
+    TEST_ASSERT_EQUAL(17, n);
+    TEST_ASSERT_TRUE(modbus.feedBytes(resp, n));
+
+    FlowReading r = modbus.latest();
+    TEST_ASSERT_TRUE(r.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 3.0f, r.flow_lpm);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 1250.0f, static_cast<float>(r.total_liters));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 19.20f, r.water_temp_c);
+
+    // Corrupt CRC -> must be rejected
+    resp[n - 1] ^= 0x55;
+    TEST_ASSERT_FALSE(modbus.feedBytes(resp, n));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_ultrasonic_uart_frame_parse_and_checksum);
+    RUN_TEST(test_ultrasonic_modbus_rtu_poll_and_parse);
     RUN_TEST(test_pressure_conversion_and_wire_fault);
     RUN_TEST(test_burst_flow_triggers_auto_shutoff);
     RUN_TEST(test_away_mode_continuous_low_flow_shutoff);

@@ -14,8 +14,9 @@
   - Controlled by `GPIO_VALVE_IN1` and `GPIO_VALVE_IN2` (both pulled low with 10 kΩ so valve stays idle at boot).
 - **Valve Limit Switch Inputs (`J3` — 3-pin JST-XH):**
   - `OPEN_LS` and `CLOSED_LS` active-low to GND, each with 10 kΩ pull-up to 3.3V, 1 kΩ series resistor, 100 nF debounce cap, and ESD diode.
-- **Ultrasonic Flow Module Interface (`J4` — 4-pin JST-XH):**
-  - `5V`, `GND`, `TX`, `RX` with `BSS138` bidirectional level shifting (supports both 3.3V and 5V OEM ultrasonic UART modules).
+- **Ultrasonic Flow Module Interface (`J4` — 4-pin 3.5 mm terminal / JST-XH):**
+  - Default **RS485 Modbus RTU** via `SP3485EN-L/TR` (`U6`, 3.3V transceiver, `GPIO18` DE/RE, 120 Ω selectable termination, `SM712` RS485 TVS ESD protection): pins `+12V/+5V`, `GND`, `A+`, `B-`.
+  - Optional unpopulated TTL UART pads (`TX`/`RX` via `BSS138`) for direct bare UART OEM modules (e.g. Audiowell `FS0023`).
 - **Pressure Transducer Analog Front-End (`J5` — 3-pin JST-XH):**
   - `5V`, `GND`, `SIG` (0.5–4.5 V) → 10 kΩ / 15 kΩ 0.1% divider + 100 nF RC low-pass filter → `GPIO2` (ADC1_CH2) + 3.3V Schottky clamp.
 - **Floor Leak Probe (`J6` — 2-pin screw terminal):**

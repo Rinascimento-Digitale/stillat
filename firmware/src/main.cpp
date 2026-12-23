@@ -8,6 +8,7 @@
 #include <WiFi.h>
 
 #include "leak_engine.h"
+#include "ultrasonic_modbus.h"
 #include "ultrasonic_uart.h"
 
 namespace {
@@ -23,6 +24,7 @@ constexpr int kStatusLedPin = 8;
 constexpr int kUserBtnPin = 9;
 constexpr int kValveOpenLsPin = 10;
 constexpr int kValveClosedLsPin = 11;
+constexpr int kRs485DeRePin = 18;  // Non-strapping GPIO on ESP32-C6-MINI-1-N4
 
 constexpr float kPressureDividerRatio = 25.0f / 15.0f;  // 10k / 15k scales 4.5V -> 2.7V
 constexpr uint32_t kTickIntervalMs = 1000;
@@ -35,7 +37,8 @@ WebServer httpServer(80);
 DNSServer captiveDns;
 WebSocketsClient cloudWs;
 
-stillat::UltrasonicUartSensor ultrasonicSensor;
+stillat::UltrasonicUartSensor ultrasonicUart;
+stillat::UltrasonicModbusSensor ultrasonicModbus;
 stillat::LeakEngine leakEngine;
 stillat::WaterInputs lastInputs;
 
@@ -49,7 +52,7 @@ struct DeviceConfig {
     String cloud_host = "cloud.stillat.local";
     uint16_t cloud_port = 8080;
     bool cloud_tls = false;
-    bool demo_mode = false;
+    String sensor_driver = "ultrasonic_modbus";  // "ultrasonic_modbus", "ultrasonic_uart", "demo"
 };
 
 DeviceConfig cfg;
@@ -92,7 +95,7 @@ void loadConfig() {
     cfg.cloud_host = prefs.getString("c_host", "cloud.stillat.local");
     cfg.cloud_port = prefs.getUShort("c_port", 8080);
     cfg.cloud_tls = prefs.getBool("c_tls", false);
-    cfg.demo_mode = prefs.getBool("demo", false);
+    cfg.sensor_driver = prefs.getString("sensor", "ultrasonic_modbus");
 
     stillat::ProtectionConfig pcfg;
     pcfg.auto_shutoff = prefs.getBool("auto_shut", true);
@@ -138,14 +141,14 @@ void applyValveDrive(stillat::ValveDrive drive) {
 
 stillat::WaterInputs sampleHardware() {
     stillat::WaterInputs in;
-    if (cfg.demo_mode) {
+    if (cfg.sensor_driver == "demo") {
         static double demoTotal = 142.5;
         in.open_limit_hit = (leakEngine.valveState() == stillat::ValveState::OPEN ||
                              leakEngine.valveState() == stillat::ValveState::OPENING);
         in.closed_limit_hit = (leakEngine.valveState() == stillat::ValveState::CLOSED ||
                                leakEngine.valveState() == stillat::ValveState::CLOSING);
         in.flow.valid = true;
-        in.flow.flow_lpm = in.open_limit_hit ? 0.0f : 0.0f;
+        in.flow.flow_lpm = 0.0f;
         in.flow.total_liters = demoTotal;
         in.flow.water_temp_c = 17.4f;
         in.pressure_valid = true;
@@ -155,11 +158,34 @@ stillat::WaterInputs sampleHardware() {
     }
 
     uint8_t rxBuf[64];
-    while (Serial1.available() > 0) {
-        size_t n = Serial1.readBytes(rxBuf, min(static_cast<size_t>(Serial1.available()), sizeof(rxBuf)));
-        ultrasonicSensor.feedBytes(rxBuf, n);
+    if (cfg.sensor_driver == "ultrasonic_modbus") {
+        uint8_t req[8];
+        size_t reqLen = ultrasonicModbus.buildPollRequest(req);
+        digitalWrite(kRs485DeRePin, HIGH);
+        delayMicroseconds(100);
+        Serial1.write(req, reqLen);
+        Serial1.flush();
+        delayMicroseconds(100);
+        digitalWrite(kRs485DeRePin, LOW);
+
+        const uint32_t waitStart = millis();
+        while (millis() - waitStart < 80) {
+            if (Serial1.available() > 0) {
+                size_t n = Serial1.readBytes(rxBuf, min(static_cast<size_t>(Serial1.available()), sizeof(rxBuf)));
+                if (ultrasonicModbus.feedBytes(rxBuf, n)) {
+                    break;
+                }
+            }
+            delay(2);
+        }
+        in.flow = ultrasonicModbus.latest();
+    } else {
+        while (Serial1.available() > 0) {
+            size_t n = Serial1.readBytes(rxBuf, min(static_cast<size_t>(Serial1.available()), sizeof(rxBuf)));
+            ultrasonicUart.feedBytes(rxBuf, n);
+        }
+        in.flow = ultrasonicUart.latest();
     }
-    in.flow = ultrasonicSensor.latest();
 
     const uint32_t mv = analogReadMilliVolts(kPressureAdcPin);
     const float v_sensor = (static_cast<float>(mv) / 1000.0f) * kPressureDividerRatio;
@@ -176,7 +202,7 @@ stillat::WaterInputs sampleHardware() {
 String buildStatusJson() {
     JsonDocument doc;
     doc["device_id"] = cfg.device_id;
-    doc["sensor"] = cfg.demo_mode ? "demo" : ultrasonicSensor.name();
+    doc["sensor"] = cfg.sensor_driver;
     doc["connected"] = lastInputs.flow.valid;
     doc["valve_state"] = stillat::valveStateToStr(leakEngine.valveState());
     doc["flow_lpm"] = lastInputs.flow.flow_lpm;
@@ -357,6 +383,8 @@ void setup() {
     pinMode(kValveIn2Pin, OUTPUT);
     digitalWrite(kValveIn1Pin, LOW);
     digitalWrite(kValveIn2Pin, LOW);
+    pinMode(kRs485DeRePin, OUTPUT);
+    digitalWrite(kRs485DeRePin, LOW);
 
     pinMode(kStatusLedPin, OUTPUT);
     pinMode(kUserBtnPin, INPUT_PULLUP);
